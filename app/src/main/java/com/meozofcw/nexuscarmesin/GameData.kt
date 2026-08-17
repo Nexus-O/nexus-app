@@ -93,6 +93,11 @@ data class StageMemberRow(
     val nome: String? = null,
     @SerialName("foto_url") val fotoUrl: String? = null,
     val avatar: String? = null,
+    val vida: String = "—",
+    val sanidade: String = "—",
+    @SerialName("joined_at") val joinedAt: Long = Long.MAX_VALUE,
+    @SerialName("camera_hidden") val cameraHidden: Boolean = false,
+    @SerialName("microphone_muted") val microphoneMuted: Boolean = false,
 )
 
 @Serializable
@@ -121,6 +126,16 @@ data class SessionVitalsRow(
     @SerialName("vida_base") val vidaBase: Int,
     @SerialName("sanidade_atual") val sanidadeAtual: Int,
     @SerialName("sanidade_base") val sanidadeBase: Int,
+)
+
+@Serializable
+data class SessionMusicState(
+    val provider: String,
+    val url: String,
+    val playing: Boolean = false,
+    val position: Double = 0.0,
+    @SerialName("updated_at") val updatedAt: Long = 0L,
+    val volume: Int = 70,
 )
 
 object GameRepository {
@@ -168,6 +183,20 @@ object GameRepository {
         .decodeList<CampaignSessionRow>()
         .filter { it.status != "closed" }
 
+    suspend fun session(sessionId: String): CampaignSessionRow = client.from("campaign_sessions")
+        .select(Columns.raw("id,campaign_id,status,room_key,layout")) {
+            filter { eq("id", sessionId) }
+        }
+        .decodeList<CampaignSessionRow>()
+        .first()
+
+    suspend fun updateSessionLayout(sessionId: String, layout: JsonObject): CampaignSessionRow {
+        client.from("campaign_sessions").update({ set("layout", layout) }) {
+            filter { eq("id", sessionId) }
+        }
+        return session(sessionId)
+    }
+
     suspend fun joinSession(sessionId: String, characterId: String): String {
         val streamId = streamId()
         client.from("campaign_session_participants").upsert(
@@ -212,6 +241,37 @@ object GameRepository {
         put("next_sanidade_atual", sanidadeAtual)
         put("next_sanidade_base", sanidadeBase)
     }).decodeList<SessionVitalsRow>().first()
+
+    suspend fun updateLegacySessionVitals(
+        characterId: String,
+        attributes: JsonObject,
+        vidaAtual: Int,
+        vidaBase: Int,
+        sanidadeAtual: Int,
+        sanidadeBase: Int,
+    ) {
+        val nextAttributes = buildJsonObject {
+            val deprac = attributes["deprac"] as? JsonObject
+            attributes.forEach { (key, value) -> if (key != "_session" && (key != "deprac" || deprac == null)) put(key, value) }
+            if (deprac != null) put("deprac", buildJsonObject {
+                deprac.forEach { (key, value) -> if (key != "vitality" && key != "stress") put(key, value) }
+                put("vitality", "$vidaAtual/$vidaBase")
+                put("stress", "$sanidadeAtual/$sanidadeBase")
+            })
+            put("_session", buildJsonObject {
+                put("vida_atual", vidaAtual)
+                put("vida_base", vidaBase)
+                put("sanidade_atual", sanidadeAtual)
+                put("sanidade_base", sanidadeBase)
+            })
+        }
+        client.from("characters").update({ set("atributos", nextAttributes) }) {
+            filter {
+                eq("id", characterId)
+                eq("user_id", userId())
+            }
+        }
+    }
 
     fun currentUserId(): String = userId()
 

@@ -1,8 +1,18 @@
 package com.meozofcw.nexuscarmesin
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.media.MediaPlayer
 import android.net.Uri
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -10,23 +20,31 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -41,15 +59,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +83,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.meozofcw.nexuscarmesin.ui.theme.Crimson
 import com.meozofcw.nexuscarmesin.ui.theme.Gold
@@ -68,8 +97,9 @@ import com.meozofcw.nexuscarmesin.ui.theme.SurfaceRaised
 import com.meozofcw.nexuscarmesin.ui.theme.Wine
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.currentPresences
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,6 +107,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import java.net.URL
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -144,14 +175,14 @@ private enum class MainTab { CHARACTERS, CAMPAIGNS }
 fun MainTabsScreen() {
     var tab by remember { mutableStateOf(MainTab.CHARACTERS) }
     Column(
-        Modifier.fillMaxSize().background(
-            Brush.radialGradient(listOf(Color(0xFF350707), Night), radius = 1200f)
-        )
+        Modifier
+            .fillMaxSize()
+            .background(Brush.radialGradient(listOf(Color(0xFF350707), Night), radius = 1200f))
+            .systemBarsPadding()
     ) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) {
-            Text("NEXUS CARMESIN", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("ÁREA DO AVENTUREIRO", color = Crimson, fontSize = 9.sp, letterSpacing = 3.sp)
-            Spacer(Modifier.height(18.dp))
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp)) {
+            NexusBrandHeader()
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth()) {
                 MainTabButton("PERSONAGENS", tab == MainTab.CHARACTERS, Modifier.weight(1f)) { tab = MainTab.CHARACTERS }
                 Spacer(Modifier.width(8.dp))
@@ -164,6 +195,39 @@ fun MainTabsScreen() {
             MainTab.CAMPAIGNS -> CampaignsArea()
         }
     }
+}
+
+@Composable
+private fun NexusBrandHeader() {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(62.dp)
+                .background(Brush.radialGradient(listOf(Color(0x553F0000), Color.Transparent)), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.logo),
+                contentDescription = "Logo Nexus Carmesin",
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("N E X U S", color = Parchment, fontFamily = FontFamily.Serif, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+            Text("C A R M E S I N", color = Parchment.copy(alpha = .88f), fontFamily = FontFamily.Serif, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(3.dp))
+            Text("ÁREA DO AVENTUREIRO", color = Crimson, fontSize = 8.sp, letterSpacing = 3.sp)
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, Wine, Crimson.copy(alpha = .65f), Wine, Color.Transparent)))
+    )
 }
 
 @Composable
@@ -448,7 +512,7 @@ private fun CampaignDetail(campaign: CampaignRow, onBack: () -> Unit, onChanged:
         Text(campaign.description.ifBlank { "Sem descrição registrada." }, color = MutedRose, fontFamily = FontFamily.Serif)
         Spacer(Modifier.height(18.dp))
         if (enteredSession != null && linked != null) {
-            SessionInsideCampaign(enteredSession!!, linked) { enteredSession = null }
+            SessionInsideCampaign(enteredSession!!, linked, campaign.ownerId) { enteredSession = null }
             return@Column
         }
         if (message != null) Notice(message!!)
@@ -491,8 +555,9 @@ private fun CampaignDetail(campaign: CampaignRow, onBack: () -> Unit, onChanged:
 private enum class SessionTab { CAMERA, TABLE, SHEET }
 
 @Composable
-private fun SessionInsideCampaign(session: CampaignSessionRow, character: CharacterRow, onBack: () -> Unit) {
+private fun SessionInsideCampaign(session: CampaignSessionRow, character: CharacterRow, masterUserId: String, onBack: () -> Unit) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
     var streamId by remember(session.id) { mutableStateOf<String?>(null) }
     var selectedTab by remember(session.id) { mutableStateOf(SessionTab.TABLE) }
@@ -500,11 +565,25 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
     var error by remember(session.id) { mutableStateOf<String?>(null) }
     var cameraHidden by remember(session.id) { mutableStateOf(false) }
     var microphoneMuted by remember(session.id) { mutableStateOf(false) }
+    var cameraEnabled by remember(session.id) { mutableStateOf(false) }
     var publisher by remember(session.id) { mutableStateOf<WebView?>(null) }
     var stageChannel by remember(session.id) { mutableStateOf<RealtimeChannel?>(null) }
     var roster by remember(session.id) { mutableStateOf<List<StageMemberRow>>(emptyList()) }
     var sheet by remember(session.id) { mutableStateOf<SessionCharacterSheetRow?>(null) }
+    var activeSession by remember(session.id) { mutableStateOf(session) }
+    var tableFullscreen by remember(session.id) { mutableStateOf(false) }
+    var sheetFullscreen by remember(session.id) { mutableStateOf(false) }
+    val sheetScroll = rememberScrollState()
     val joinedAt = remember(session.id) { System.currentTimeMillis() }
+    val currentUserId = remember { GameRepository.currentUserId() }
+
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        onDispose {
+            if (previousOrientation != null) activity.requestedOrientation = previousOrientation
+        }
+    }
 
     fun enter(withCamera: Boolean) {
         scope.launch {
@@ -513,6 +592,7 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
             runCatching { GameRepository.joinSession(session.id, character.id) }
                 .onSuccess {
                     streamId = it
+                    cameraEnabled = withCamera
                     cameraHidden = !withCamera
                     microphoneMuted = !withCamera
                     selectedTab = if (withCamera) SessionTab.CAMERA else SessionTab.TABLE
@@ -527,6 +607,7 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
     ) { result ->
         if (result[Manifest.permission.CAMERA] == true && result[Manifest.permission.RECORD_AUDIO] == true) {
             if (streamId == null) enter(true) else {
+                cameraEnabled = true
                 cameraHidden = false
                 microphoneMuted = false
                 selectedTab = SessionTab.CAMERA
@@ -540,6 +621,7 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
         val microphoneGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (cameraGranted && microphoneGranted) {
             if (streamId == null) enter(true) else {
+                cameraEnabled = true
                 cameraHidden = false
                 microphoneMuted = false
                 selectedTab = SessionTab.CAMERA
@@ -557,7 +639,24 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
         try {
             channel.subscribe(blockUntilSubscribed = true)
             channel.track(stagePresence(character, sheet, activeStream, cameraHidden, microphoneMuted, joinedAt))
-            awaitCancellation()
+            var persisted = emptyList<StageMemberRow>()
+            var pollIndex = 0
+            while (true) {
+                val present = runCatching { channel.currentPresences<StageMemberRow>() }.getOrDefault(emptyList())
+                    .filter { it.streamId.isNotBlank() }
+                    .distinctBy { it.userId }
+                if (pollIndex % 3 == 0) {
+                    runCatching { GameRepository.stageRoster(session.id) }.onSuccess { persisted = it }
+                }
+                val merged = LinkedHashMap<String, StageMemberRow>()
+                persisted.forEach { merged[it.userId] = it }
+                present.forEach { merged[it.userId] = it }
+                if (merged.isNotEmpty()) {
+                    roster = merged.values.sortedWith(compareBy<StageMemberRow> { it.joinedAt }.thenBy { it.userId })
+                }
+                pollIndex += 1
+                delay(1_000)
+            }
         } finally {
             withContext(NonCancellable) {
                 runCatching { channel.untrack() }
@@ -566,6 +665,17 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
             }
             stageChannel = null
         }
+    }
+
+    LaunchedEffect(session.id) {
+        while (true) {
+            runCatching { GameRepository.session(session.id) }.onSuccess { activeSession = it }
+            delay(2_000)
+        }
+    }
+
+    LaunchedEffect(sheetFullscreen) {
+        if (sheetFullscreen) sheetScroll.scrollTo(0)
     }
 
     LaunchedEffect(stageChannel, sheet, cameraHidden, microphoneMuted) {
@@ -578,17 +688,103 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
         if (streamId == null) return@LaunchedEffect
         runCatching { GameRepository.sessionSheet(session.id, character.id) }
             .onSuccess { sheet = it }
-            .onFailure { error = it.message ?: "Não foi possível abrir a ficha da sessão." }
-        while (true) {
-            runCatching { GameRepository.stageRoster(session.id) }.onSuccess { roster = it }
-            delay(3_000)
+            .onFailure {
+                Log.w("NexusSession", "Usando a ficha local porque a função de sessão não está disponível.", it)
+                sheet = character.toSessionSheet()
+            }
+    }
+
+    val visibleRoster = remember(roster, streamId, sheet, cameraHidden, microphoneMuted) {
+        val activeStream = streamId
+        if (activeStream == null) roster else {
+            val sessionStats = character.atributos["_session"] as? kotlinx.serialization.json.JsonObject
+            val vidaAtual = sheet?.vidaAtual ?: sessionStats?.get("vida_atual")?.jsonPrimitive?.intOrNull ?: 10
+            val vidaBase = sheet?.vidaBase ?: sessionStats?.get("vida_base")?.jsonPrimitive?.intOrNull ?: 10
+            val sanidadeAtual = sheet?.sanidadeAtual ?: sessionStats?.get("sanidade_atual")?.jsonPrimitive?.intOrNull ?: 10
+            val sanidadeBase = sheet?.sanidadeBase ?: sessionStats?.get("sanidade_base")?.jsonPrimitive?.intOrNull ?: 10
+            val local = StageMemberRow(
+                userId = currentUserId,
+                streamId = activeStream,
+                nome = character.nome,
+                fotoUrl = character.fotoUrl,
+                avatar = character.avatar,
+                vida = "$vidaAtual/$vidaBase",
+                sanidade = "$sanidadeAtual/$sanidadeBase",
+                joinedAt = joinedAt,
+                cameraHidden = cameraHidden,
+                microphoneMuted = microphoneMuted,
+            )
+            (roster.filterNot { it.userId == currentUserId } + local)
+                .sortedWith(compareBy<StageMemberRow> { it.joinedAt }.thenBy { it.userId })
+        }
+    }
+
+    if (tableFullscreen) {
+        Dialog(
+            onDismissRequest = { tableFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+                val stageModifier = if (maxWidth > maxHeight * (16f / 9f)) {
+                    Modifier.width(maxHeight * (16f / 9f)).height(maxHeight)
+                } else {
+                    Modifier.width(maxWidth).height(maxWidth * (9f / 16f))
+                }
+                SessionStage(
+                    session = activeSession,
+                    roster = visibleRoster,
+                    masterUserId = masterUserId,
+                    modifier = stageModifier.align(Alignment.Center),
+                    useDefaultSize = false,
+                )
+                Button(
+                    onClick = { tableFullscreen = false },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).zIndex(20f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xDD5A0909)),
+                    border = BorderStroke(1.dp, Crimson),
+                    shape = RoundedCornerShape(2.dp),
+                ) { Text("FECHAR ✕", color = Parchment, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+
+    if (sheetFullscreen) {
+        Dialog(
+            onDismissRequest = { sheetFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Box(Modifier.fillMaxSize().background(Night)) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(sheetScroll)
+                        .padding(horizontal = 18.dp, vertical = 66.dp),
+                ) {
+                    SessionSheet(activeSession, character, sheet) { saved ->
+                        sheet = sheet?.copy(
+                            vidaAtual = saved.vidaAtual,
+                            vidaBase = saved.vidaBase,
+                            sanidadeAtual = saved.sanidadeAtual,
+                            sanidadeBase = saved.sanidadeBase,
+                        )
+                    }
+                    Spacer(Modifier.height(40.dp))
+                }
+                Button(
+                    onClick = { sheetFullscreen = false },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).zIndex(20f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xDD5A0909)),
+                    border = BorderStroke(1.dp, Crimson),
+                    shape = RoundedCornerShape(2.dp),
+                ) { Text("FECHAR FICHA ✕", color = Parchment, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            }
         }
     }
 
     CardBlock {
         Text("SESSÃO DA CAMPANHA", color = Crimson, fontSize = 10.sp, letterSpacing = 2.sp)
-        Text("Sala ${session.roomKey.take(8)}", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 25.sp)
-        Text(if (session.status == "live") "AO VIVO" else "SALA EM ${session.status.uppercase()}", color = if (session.status == "live") Crimson else Gold, fontSize = 11.sp)
+        Text("Sala ${activeSession.roomKey.take(8)}", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 25.sp)
+        Text(if (activeSession.status == "live") "AO VIVO" else "SALA EM ${activeSession.status.uppercase()}", color = if (activeSession.status == "live") Crimson else Gold, fontSize = 11.sp)
         if (streamId == null) {
             Spacer(Modifier.height(12.dp))
             Text("Entre com a câmera do celular ou acompanhe somente a mesa. Sua ficha será vinculada automaticamente.", color = MutedRose, fontFamily = FontFamily.Serif)
@@ -606,46 +802,79 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SubTab("CÂMERA", selectedTab == SessionTab.CAMERA, Modifier.weight(1f)) { selectedTab = SessionTab.CAMERA }
                 SubTab("MESA", selectedTab == SessionTab.TABLE, Modifier.weight(1f)) { selectedTab = SessionTab.TABLE }
-                SubTab("FICHA", selectedTab == SessionTab.SHEET, Modifier.weight(1f)) { selectedTab = SessionTab.SHEET }
+                SubTab("FICHA", selectedTab == SessionTab.SHEET, Modifier.weight(1f)) {
+                    selectedTab = SessionTab.SHEET
+                    sheetFullscreen = true
+                }
             }
             Spacer(Modifier.height(12.dp))
-            when (selectedTab) {
-                SessionTab.CAMERA -> {
-                    if (cameraHidden && publisher == null) {
-                        EmptyBlock("Você entrou sem câmera. Use o botão abaixo para ativar a transmissão.")
-                        Spacer(Modifier.height(8.dp))
-                        SecondaryButton("ATIVAR CÂMERA") { requestCameraEntry() }
-                    } else {
-                        SessionWebView(
-                            url = cameraPublisherUrl(requireNotNull(streamId)),
-                            publisher = true,
-                            onCreated = { publisher = it },
-                            onLoaded = {
-                                it.evaluateJavascript("window.postMessage({camera:${!cameraHidden}}, 'https://vdo.ninja')", null)
-                                it.evaluateJavascript("window.postMessage({mic:${!microphoneMuted}}, 'https://vdo.ninja')", null)
-                            },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SessionControl(if (cameraHidden) "MOSTRAR CÂMERA" else "OCULTAR CÂMERA", Modifier.weight(1f)) {
-                                cameraHidden = !cameraHidden
-                                publisher?.evaluateJavascript("window.postMessage({camera:${!cameraHidden}}, 'https://vdo.ninja')", null)
-                            }
-                            SessionControl(if (microphoneMuted) "ATIVAR MICROFONE" else "MUTAR MICROFONE", Modifier.weight(1f)) {
-                                microphoneMuted = !microphoneMuted
-                                publisher?.evaluateJavascript("window.postMessage({mic:${!microphoneMuted}}, 'https://vdo.ninja')", null)
+            Box(Modifier.fillMaxWidth()) {
+                if (cameraEnabled) {
+                    SessionWebView(
+                        url = cameraPublisherUrl(requireNotNull(streamId)),
+                        publisher = true,
+                        modifier = if (selectedTab == SessionTab.CAMERA) {
+                            Modifier.fillMaxWidth().height(300.dp).background(Color.Black).border(1.dp, Wine)
+                        } else {
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(1.dp)
+                                .alpha(0.01f)
+                        },
+                        onCreated = { publisher = it },
+                        onLoaded = {
+                            it.evaluateJavascript("window.postMessage({camera:${!cameraHidden}}, 'https://vdo.ninja')", null)
+                            it.evaluateJavascript("window.postMessage({mic:${!microphoneMuted}}, 'https://vdo.ninja')", null)
+                        },
+                    )
+                }
+                when (selectedTab) {
+                    SessionTab.CAMERA -> {
+                        if (!cameraEnabled) {
+                            Column {
+                                EmptyBlock("Você entrou sem câmera. Use o botão abaixo para ativar a transmissão.")
+                                Spacer(Modifier.height(8.dp))
+                                SecondaryButton("ATIVAR CÂMERA") { requestCameraEntry() }
                             }
                         }
                     }
+                    SessionTab.TABLE -> Column(Modifier.fillMaxWidth().background(Surface).zIndex(1f)) {
+                        SessionStage(activeSession, visibleRoster, masterUserId)
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryButton("ABRIR MESA EM TELA CHEIA") { tableFullscreen = true }
+                    }
+                    SessionTab.SHEET -> Column(Modifier.fillMaxWidth().background(Surface).padding(10.dp).zIndex(1f)) {
+                        Text("FICHA DO SEU PERSONAGEM", color = Crimson, fontSize = 10.sp, letterSpacing = 2.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(character.nome, color = Parchment, fontFamily = FontFamily.Serif, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("A ficha completa abre em tela cheia para não ficar comprimida pela mesa.", color = MutedRose, fontFamily = FontFamily.Serif)
+                        Spacer(Modifier.height(10.dp))
+                        SecondaryButton("ABRIR FICHA COMPLETA") { sheetFullscreen = true }
+                    }
                 }
-                SessionTab.TABLE -> SessionStage(session, roster)
-                SessionTab.SHEET -> SessionSheet(session, sheet) { saved -> sheet = sheet?.copy(
-                    vidaAtual = saved.vidaAtual,
-                    vidaBase = saved.vidaBase,
-                    sanidadeAtual = saved.sanidadeAtual,
-                    sanidadeBase = saved.sanidadeBase,
-                ) }
             }
+            if (selectedTab == SessionTab.CAMERA && cameraEnabled) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SessionControl(if (cameraHidden) "MOSTRAR CÂMERA" else "OCULTAR CÂMERA", Modifier.weight(1f)) {
+                        cameraHidden = !cameraHidden
+                        publisher?.evaluateJavascript("window.postMessage({camera:${!cameraHidden}}, 'https://vdo.ninja')", null)
+                    }
+                    SessionControl(if (microphoneMuted) "ATIVAR MICROFONE" else "MUTAR MICROFONE", Modifier.weight(1f)) {
+                        microphoneMuted = !microphoneMuted
+                        publisher?.evaluateJavascript("window.postMessage({mic:${!microphoneMuted}}, 'https://vdo.ninja')", null)
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            SessionMusicPanel(
+                session = activeSession,
+                isMaster = currentUserId == masterUserId,
+                onUpdate = { nextMusic ->
+                    val nextLayout = activeSession.layout.withMusic(nextMusic)
+                    activeSession = GameRepository.updateSessionLayout(activeSession.id, nextLayout)
+                },
+            )
         }
         Spacer(Modifier.height(16.dp))
         SecondaryButton("← VOLTAR À CAMPANHA", onBack)
@@ -653,89 +882,389 @@ private fun SessionInsideCampaign(session: CampaignSessionRow, character: Charac
 }
 
 @Composable
-private fun SessionStage(session: CampaignSessionRow, roster: List<StageMemberRow>) {
+private fun SessionStage(
+    session: CampaignSessionRow,
+    roster: List<StageMemberRow>,
+    masterUserId: String,
+    modifier: Modifier = Modifier,
+    useDefaultSize: Boolean = true,
+) {
     val tabletopStream = session.layout["tabletop_stream_id"]?.jsonPrimitive?.contentOrNull
-    var selectedStream by remember(session.id, tabletopStream, roster) { mutableStateOf(tabletopStream ?: roster.firstOrNull()?.streamId) }
-    if (selectedStream == null) {
-        EmptyBlock("A transmissão da mesa ainda não foi conectada pelo mestre.")
-        return
-    }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (tabletopStream != null) SessionControl("MESA", Modifier.width(92.dp)) { selectedStream = tabletopStream }
-        roster.forEach { member ->
-            SessionControl((member.nome ?: "JOGADOR").uppercase().take(16), Modifier.width(118.dp)) { selectedStream = member.streamId }
+    val stageModifier = if (useDefaultSize) modifier.fillMaxWidth().aspectRatio(16f / 9f) else modifier
+    BoxWithConstraints(stageModifier.background(Color(0xFF020605)).border(1.dp, Wine)) {
+        Image(
+            painter = painterResource(R.drawable.grade),
+            contentDescription = "Moldura da mesa",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.FillBounds,
+        )
+        if (tabletopStream != null) {
+            SessionWebView(
+                url = tabletopViewerUrl(tabletopStream),
+                publisher = false,
+                modifier = Modifier
+                    .offset(x = maxWidth * 0.22f, y = maxHeight * 0.012f)
+                    .width(maxWidth * 0.77f)
+                    .height(maxHeight * 0.74f),
+            )
+        } else {
+            Text(
+                "Aguardando transmissão do mestre",
+                color = MutedRose,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .offset(x = maxWidth * 0.30f, y = maxHeight * 0.32f)
+                    .width(maxWidth * 0.58f),
+            )
+        }
+
+        val slots = listOf(
+            floatArrayOf(0.007f, 0.014f, 0.204f, 0.231f),
+            floatArrayOf(0.007f, 0.263f, 0.204f, 0.231f),
+            floatArrayOf(0.007f, 0.513f, 0.204f, 0.231f),
+            floatArrayOf(0.007f, 0.769f, 0.204f, 0.218f),
+            floatArrayOf(0.218f, 0.769f, 0.196f, 0.218f),
+            floatArrayOf(0.427f, 0.769f, 0.196f, 0.218f),
+            floatArrayOf(0.636f, 0.769f, 0.196f, 0.218f),
+        )
+        roster.take(slots.size).forEachIndexed { index, member ->
+            val slot = slots[index]
+            key(member.userId) {
+                Box(
+                    Modifier
+                        .offset(x = maxWidth * slot[0], y = maxHeight * slot[1])
+                        .width(maxWidth * slot[2])
+                        .height(maxHeight * slot[3])
+                        .background(Color(0xFF020605)),
+                ) {
+                    if (!member.cameraHidden) {
+                        SessionWebView(
+                            url = viewerUrl(member.streamId),
+                            publisher = false,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (member.userId != masterUserId) {
+                        StageCharacterPortrait(member)
+                    } else if (member.cameraHidden) {
+                        Text(
+                            "MESTRE",
+                            color = MutedRose,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 7.sp,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                    if (member.microphoneMuted) {
+                        Text(
+                            "MUDO",
+                            color = Color(0xFFFFDEDE),
+                            fontSize = 4.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(2.dp)
+                                .background(Color(0xDD250000))
+                                .border(1.dp, Color(0xFFD25555))
+                                .padding(horizontal = 2.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
         }
     }
-    Spacer(Modifier.height(8.dp))
-    SessionWebView(viewerUrl(requireNotNull(selectedStream)), publisher = false)
 }
+
+@Composable
+private fun StageCharacterPortrait(member: StageMemberRow) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(
+                if (member.cameraHidden) Brush.radialGradient(listOf(Color(0xFF26312F), Color(0xFF020605)))
+                else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color(0xD9000000))),
+            ),
+    ) {
+        val portraitSize = minOf(maxWidth, maxHeight) * 0.38f
+        Box(
+            Modifier
+                .offset(x = maxWidth * 0.05f, y = maxHeight * 0.56f)
+                .size(portraitSize)
+                .clip(CircleShape)
+                .background(Color(0xFF231112))
+                .border(1.dp, Color(0xFFCDC6B5), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            RemotePortrait(member.fotoUrl, member.nome ?: "Jogador")
+        }
+        Column(
+            Modifier
+                .offset(x = maxWidth * 0.28f, y = maxHeight * 0.54f)
+                .width(maxWidth * 0.68f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(
+                member.nome ?: "Jogador",
+                color = Color.White,
+                fontFamily = FontFamily.Serif,
+                fontSize = 5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            StageStat("PV", member.vida, Color(0xFFD41920), Color(0xFF281012))
+            StageStat("SAN", member.sanidade, Color(0xFF2362DF), Color(0xFF0C1737))
+        }
+    }
+}
+
+@Composable
+private fun RemotePortrait(url: String?, name: String) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = url) {
+        value = if (url.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+            runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+        }
+    }
+    if (bitmap != null) {
+        Image(bitmap = bitmap!!, contentDescription = "Retrato de $name", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    } else {
+        Text(name.take(1).uppercase(), color = Crimson, fontFamily = FontFamily.Serif, fontSize = 10.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun StageStat(label: String, value: String, color: Color, background: Color) {
+    val parts = value.split("/").mapNotNull { it.trim().toFloatOrNull() }
+    val percent = if (parts.size == 2 && parts[1] > 0f) (parts[0] / parts[1]).coerceIn(0f, 1f) else 0f
+    Box(Modifier.fillMaxWidth().height(6.dp).background(background).border(1.dp, Color(0xFF171B1A))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(percent).background(color))
+        Text("$label $value", color = Color.White, fontSize = 4.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+    }
+}
+
+private enum class SheetSection(val label: String) {
+    ATTRIBUTES("ATRIBUTOS"), SKILLS("PERÍCIAS"), ROLLS("ROLAGENS"), INVENTORY("INVENTÁRIO"), DESCRIPTION("DESCRIÇÃO")
+}
+
+private data class SheetRoll(val label: String, val dice: String, val rolls: List<Int>, val modifier: Int, val total: Int)
 
 @Composable
 private fun SessionSheet(
     session: CampaignSessionRow,
+    character: CharacterRow,
     sheet: SessionCharacterSheetRow?,
     onSaved: (SessionVitalsRow) -> Unit,
 ) {
     if (sheet == null) {
-        LoadingBlock("ABRINDO FICHA")
+        LoadingBlock("ABRINDO SUA FICHA")
         return
     }
     var vidaAtual by remember(sheet.id, sheet.vidaAtual) { mutableIntStateOf(sheet.vidaAtual) }
+    var vidaBase by remember(sheet.id, sheet.vidaBase) { mutableIntStateOf(sheet.vidaBase) }
     var sanidadeAtual by remember(sheet.id, sheet.sanidadeAtual) { mutableIntStateOf(sheet.sanidadeAtual) }
+    var sanidadeBase by remember(sheet.id, sheet.sanidadeBase) { mutableIntStateOf(sheet.sanidadeBase) }
+    var section by remember(sheet.id) { mutableStateOf(SheetSection.ATTRIBUTES) }
+    var die by remember(sheet.id) { mutableIntStateOf(20) }
+    var diceCount by remember(sheet.id) { mutableIntStateOf(1) }
+    var modifier by remember(sheet.id) { mutableIntStateOf(0) }
+    var rollHistory by remember(sheet.id) { mutableStateOf<List<SheetRoll>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val deprac = sheet.atributos["deprac"] as? kotlinx.serialization.json.JsonObject
+    val skills = deprac?.get("skills") as? kotlinx.serialization.json.JsonObject
+    val equipment = deprac?.get("equipment") as? kotlinx.serialization.json.JsonArray
 
-    Text(sheet.nome, color = Parchment, fontFamily = FontFamily.Serif, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-    Text("${sheet.classe.ifBlank { "Sem classe" }} · ${sheet.raca.ifBlank { "Sem raça" }} · Nível ${sheet.nivel}", color = MutedRose, fontSize = 12.sp)
+    fun roll(label: String, sides: Int, count: Int = 1, bonus: Int = 0) {
+        val safeSides = sides.coerceAtLeast(2)
+        val safeCount = count.coerceIn(1, 10)
+        val results = List(safeCount) { kotlin.random.Random.nextInt(1, safeSides + 1) }
+        rollHistory = (listOf(SheetRoll(label, "${safeCount}d$safeSides", results, bonus, results.sum() + bonus)) + rollHistory).take(8)
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(74.dp).clip(CircleShape).background(Color(0xFF231112)).border(2.dp, Crimson, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { RemotePortrait(sheet.fotoUrl, sheet.nome) }
+        Column(Modifier.weight(1f)) {
+            Text("FICHA DO SEU PERSONAGEM · ${systemLabel(sheet.sistema).uppercase()}", color = Crimson, fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(sheet.nome, color = Parchment, fontFamily = FontFamily.Serif, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text("${sheet.classe.ifBlank { "Sem classe" }} · ${sheet.raca.ifBlank { "Sem origem/raça" }} · Nível ${sheet.nivel}", color = MutedRose, fontSize = 12.sp)
+        }
+        rollHistory.firstOrNull()?.let { last ->
+            Column(Modifier.border(1.dp, Gold).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("ÚLTIMA ROLAGEM", color = Gold, fontSize = 7.sp)
+                Text(last.total.toString(), color = Parchment, fontFamily = FontFamily.Serif, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(last.label, color = MutedRose, fontSize = 8.sp, maxLines = 1)
+            }
+        }
+    }
     Spacer(Modifier.height(14.dp))
-    VitalControl("VIDA", vidaAtual, sheet.vidaBase, Color(0xFFB73232), onChange = { vidaAtual = (vidaAtual + it).coerceIn(0, sheet.vidaBase) })
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VitalControl(
+            "VIDA", vidaAtual, vidaBase, Color(0xFFB73232), Modifier.weight(1f),
+            onCurrent = { vidaAtual = (vidaAtual + it).coerceIn(0, vidaBase) },
+            onBase = { vidaBase = (vidaBase + it).coerceAtLeast(1); vidaAtual = vidaAtual.coerceAtMost(vidaBase) },
+        )
+        VitalControl(
+            "SANIDADE", sanidadeAtual, sanidadeBase, Color(0xFF6B5FC7), Modifier.weight(1f),
+            onCurrent = { sanidadeAtual = (sanidadeAtual + it).coerceIn(0, sanidadeBase) },
+            onBase = { sanidadeBase = (sanidadeBase + it).coerceAtLeast(1); sanidadeAtual = sanidadeAtual.coerceAtMost(sanidadeBase) },
+        )
+    }
     Spacer(Modifier.height(10.dp))
-    VitalControl("SANIDADE", sanidadeAtual, sheet.sanidadeBase, Color(0xFF6B5FC7), onChange = { sanidadeAtual = (sanidadeAtual + it).coerceIn(0, sheet.sanidadeBase) })
-    if (sheet.descricao.isNotBlank()) {
-        Spacer(Modifier.height(12.dp))
-        Text(sheet.descricao, color = MutedRose, fontFamily = FontFamily.Serif)
-    }
-    if (message != null) {
-        Spacer(Modifier.height(10.dp))
-        Notice(message!!)
-    }
-    Spacer(Modifier.height(12.dp))
-    PrimaryAction("SALVAR VIDA E SANIDADE", saving) {
+    PrimaryAction("SALVAR RECURSOS NO PALCO", saving) {
         scope.launch {
             saving = true
             message = null
             runCatching {
-                GameRepository.updateSessionVitals(
-                    session.id,
-                    sheet.id,
-                    vidaAtual,
-                    sheet.vidaBase,
-                    sanidadeAtual,
-                    sheet.sanidadeBase,
-                )
+                try {
+                    GameRepository.updateSessionVitals(session.id, sheet.id, vidaAtual, vidaBase, sanidadeAtual, sanidadeBase)
+                } catch (rpcError: Throwable) {
+                    Log.w("NexusSession", "Salvando recursos diretamente no personagem.", rpcError)
+                    GameRepository.updateLegacySessionVitals(character.id, character.atributos, vidaAtual, vidaBase, sanidadeAtual, sanidadeBase)
+                    SessionVitalsRow(vidaAtual, vidaBase, sanidadeAtual, sanidadeBase)
+                }
             }.onSuccess {
-                vidaAtual = it.vidaAtual
-                sanidadeAtual = it.sanidadeAtual
+                vidaAtual = it.vidaAtual; vidaBase = it.vidaBase
+                sanidadeAtual = it.sanidadeAtual; sanidadeBase = it.sanidadeBase
                 onSaved(it)
-                message = "Ficha atualizada na sessão."
+                message = "Ficha atualizada. O portrait receberá os novos valores."
             }.onFailure { message = it.message ?: "Não foi possível salvar a ficha." }
             saving = false
+        }
+    }
+    if (message != null) { Spacer(Modifier.height(8.dp)); Notice(message!!) }
+    Spacer(Modifier.height(14.dp))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SheetSection.entries.forEach { item ->
+            Button(
+                onClick = { section = item },
+                colors = ButtonDefaults.buttonColors(containerColor = if (section == item) Crimson else SurfaceRaised),
+                border = BorderStroke(1.dp, if (section == item) Crimson else Wine),
+                shape = RoundedCornerShape(2.dp),
+            ) { Text(item.label, fontSize = 9.sp) }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    when (section) {
+        SheetSection.ATTRIBUTES -> {
+            val entries = if (deprac != null) {
+                listOf(
+                    "Agência" to deprac["agency"], "Codinome" to deprac["codename"], "Número do agente" to deprac["agentNumber"],
+                    "Idade" to deprac["age"], "Talento psíquico" to deprac["psychicTalent"], "Talento observado" to deprac["observedTalent"],
+                    "Formação" to deprac["formation"], "Talento dominante" to deprac["dominantTalent"], "Condição" to deprac["condition"],
+                    "Exposição psíquica" to deprac["psychicExposure"], "Ghost-touch" to deprac["ghostTouchIncidents"],
+                ).mapNotNull { (label, value) -> value?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { label to it } }
+            } else {
+                sheet.atributos.mapNotNull { (key, value) ->
+                    if (key == "_session" || value !is kotlinx.serialization.json.JsonPrimitive) null else key to value.content
+                }
+            }
+            if (entries.isEmpty()) EmptyBlock("Nenhum atributo compatível registrado nesta ficha.") else entries.forEach { (label, value) ->
+                val bonus = value.toIntOrNull()
+                CardBlock(if (bonus != null) Modifier.clickable { roll(label, 20, bonus = bonus) } else Modifier) {
+                    Text(label.uppercase(), color = Crimson, fontSize = 8.sp, letterSpacing = 1.sp)
+                    Text(value, color = Parchment, fontFamily = FontFamily.Serif, fontSize = 17.sp)
+                    if (bonus != null) Text("TOQUE PARA ROLAR D20 ${if (bonus >= 0) "+" else ""}$bonus", color = MutedRose, fontSize = 8.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        SheetSection.SKILLS -> {
+            if (skills == null || skills.isEmpty()) EmptyBlock("Este sistema ainda não possui perícias separadas.") else skills.forEach { (name, value) ->
+                val sides = value.jsonPrimitive.intOrNull ?: 4
+                CardBlock(Modifier.clickable { roll(name, sides) }) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, color = Parchment, fontFamily = FontFamily.Serif, modifier = Modifier.weight(1f))
+                        Text("d$sides", color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+            }
+        }
+        SheetSection.ROLLS -> {
+            CardBlock {
+                Text("CONSOLE DE DADOS", color = Crimson, fontSize = 9.sp, letterSpacing = 2.sp)
+                Spacer(Modifier.height(8.dp))
+                ChoiceScroller(listOf("d4", "d6", "d8", "d10", "d12", "d20"), "d$die") { die = it.drop(1).toInt() }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("QUANTIDADE", color = MutedRose, fontSize = 9.sp)
+                    SessionControl("−", Modifier.width(40.dp)) { diceCount = (diceCount - 1).coerceAtLeast(1) }
+                    Text(diceCount.toString(), color = Parchment, fontSize = 17.sp)
+                    SessionControl("+", Modifier.width(40.dp)) { diceCount = (diceCount + 1).coerceAtMost(10) }
+                    Spacer(Modifier.weight(1f))
+                    Text("MOD.", color = MutedRose, fontSize = 9.sp)
+                    SessionControl("−", Modifier.width(40.dp)) { modifier -= 1 }
+                    Text(modifier.toString(), color = Parchment, fontSize = 17.sp)
+                    SessionControl("+", Modifier.width(40.dp)) { modifier += 1 }
+                }
+                Spacer(Modifier.height(8.dp))
+                PrimaryAction("ROLAR ${diceCount}d$die ${if (modifier > 0) "+$modifier" else if (modifier < 0) modifier else ""}", false) { roll("Rolagem livre", die, diceCount, modifier) }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (rollHistory.isEmpty()) EmptyBlock("As rolagens feitas nesta ficha aparecerão aqui.") else rollHistory.forEach { result ->
+                CardBlock {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(result.label, color = Parchment, fontWeight = FontWeight.Bold)
+                            Text("${result.dice}${if (result.modifier != 0) " ${if (result.modifier > 0) "+" else ""}${result.modifier}" else ""} · ${result.rolls.joinToString()}", color = MutedRose, fontSize = 10.sp)
+                        }
+                        Text(result.total.toString(), color = Gold, fontFamily = FontFamily.Serif, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+            }
+        }
+        SheetSection.INVENTORY -> {
+            val items = equipment?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }.orEmpty()
+                .filter { it["name"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true }
+            if (items.isEmpty()) EmptyBlock("Este sistema ainda não possui inventário estruturado.") else items.forEach { item ->
+                CardBlock {
+                    Text(item["name"]?.jsonPrimitive?.contentOrNull ?: "Item", color = Parchment, fontFamily = FontFamily.Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(item["notes"]?.jsonPrimitive?.contentOrNull?.ifBlank { "Sem observações" } ?: "Sem observações", color = MutedRose)
+                    Text("${item["quantity"]?.jsonPrimitive?.contentOrNull ?: "1"} un. · ${item["slots"]?.jsonPrimitive?.contentOrNull ?: "0"} espaços", color = Gold, fontSize = 10.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        SheetSection.DESCRIPTION -> CardBlock {
+            Text("HISTÓRICO E DESCRIÇÃO", color = Crimson, fontSize = 9.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(sheet.descricao.ifBlank { "Nenhuma descrição registrada." }, color = Parchment, fontFamily = FontFamily.Serif, fontSize = 15.sp)
         }
     }
 }
 
 @Composable
-private fun VitalControl(label: String, current: Int, maximum: Int, color: Color, onChange: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().border(1.dp, color).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        SessionControl("−", Modifier.width(42.dp)) { onChange(-1) }
-        Text("$current / $maximum", color = Parchment, fontFamily = FontFamily.Serif, fontSize = 18.sp)
-        SessionControl("+", Modifier.width(42.dp)) { onChange(1) }
+private fun VitalControl(
+    label: String,
+    current: Int,
+    maximum: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+    onCurrent: (Int) -> Unit,
+    onBase: (Int) -> Unit,
+) {
+    Column(modifier.border(1.dp, color).padding(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("$current / $maximum", color = Parchment, fontFamily = FontFamily.Serif, fontSize = 18.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0xFF180808))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(if (maximum > 0) current.toFloat() / maximum else 0f).background(color))
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            SessionControl("−", Modifier.weight(1f)) { onCurrent(-1) }
+            SessionControl("+", Modifier.weight(1f)) { onCurrent(1) }
+            Text("BASE", color = MutedRose, fontSize = 8.sp)
+            SessionControl("−", Modifier.weight(1f)) { onBase(-1) }
+            SessionControl("+", Modifier.weight(1f)) { onBase(1) }
+        }
     }
 }
 
@@ -752,13 +1281,179 @@ private fun SessionControl(text: String, modifier: Modifier = Modifier, onClick:
 }
 
 @Composable
+private fun SessionMusicPanel(
+    session: CampaignSessionRow,
+    isMaster: Boolean,
+    onUpdate: suspend (SessionMusicState?) -> Unit,
+) {
+    val music = remember(session.layout) { session.layout.musicState() }
+    var draftUrl by remember(music?.url) { mutableStateOf(music?.url.orEmpty()) }
+    var enabled by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var clock by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(music?.playing, music?.updatedAt) {
+        while (music?.playing == true) {
+            delay(1_000)
+            clock += 1
+        }
+    }
+    fun commit(next: SessionMusicState?) {
+        scope.launch {
+            saving = true
+            message = null
+            runCatching { onUpdate(next) }
+                .onFailure { message = it.message ?: "Não foi possível sincronizar a trilha." }
+            saving = false
+        }
+    }
+    val currentPosition = music?.syncedPosition() ?: 0.0
+    clock.hashCode()
+
+    CardBlock {
+        Text("TRILHA SINCRONIZADA", color = Crimson, fontSize = 9.sp, letterSpacing = 2.sp)
+        Text(
+            when {
+                music == null -> "Nenhuma trilha selecionada"
+                music.provider == "youtube" -> "Trilha do YouTube"
+                else -> "Áudio direto"
+            },
+            color = Parchment,
+            fontFamily = FontFamily.Serif,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        if (music != null) {
+            Text("${if (music.playing) "TOCANDO" else "PAUSADA"} · ${formatMusicTime(currentPosition)} · volume ${music.volume}%", color = if (music.playing) Gold else MutedRose, fontSize = 10.sp)
+        }
+        if (isMaster) {
+            Spacer(Modifier.height(10.dp))
+            GameField("Link do YouTube ou áudio .mp3/.ogg", draftUrl) { draftUrl = it }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val value = draftUrl.trim()
+                        when {
+                            value.isBlank() -> message = "Cole o link de uma trilha."
+                            !value.startsWith("http://") && !value.startsWith("https://") -> message = "O link da trilha não é válido."
+                            value.contains("open.spotify.com", ignoreCase = true) -> message = "Spotify ainda não está habilitado. Use YouTube ou áudio direto."
+                            else -> commit(SessionMusicState(if (youtubeVideoId(value) != null) "youtube" else "audio", value, false, 0.0, System.currentTimeMillis(), music?.volume ?: 70))
+                        }
+                    },
+                    enabled = !saving,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson),
+                    shape = RoundedCornerShape(2.dp),
+                ) { Text("CARREGAR", fontSize = 9.sp) }
+                if (music != null) Button(
+                    onClick = { commit(null) },
+                    enabled = !saving,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = SurfaceRaised),
+                    border = BorderStroke(1.dp, Crimson),
+                    shape = RoundedCornerShape(2.dp),
+                ) { Text("LIMPAR", color = Parchment, fontSize = 9.sp) }
+            }
+        }
+        if (message != null) { Spacer(Modifier.height(8.dp)); Notice(message!!) }
+        if (music == null) {
+            Spacer(Modifier.height(8.dp))
+            Text(if (isMaster) "Cole uma trilha para sincronizar com todos." else "Aguardando o mestre escolher uma trilha.", color = MutedRose, fontFamily = FontFamily.Serif)
+            return@CardBlock
+        }
+        MusicPlayback(music, enabled)
+        Spacer(Modifier.height(10.dp))
+        if (isMaster) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SessionControl("−10s", Modifier.weight(1f)) { commit(music.copy(position = (currentPosition - 10).coerceAtLeast(0.0), updatedAt = System.currentTimeMillis())) }
+                Button(
+                    onClick = {
+                        enabled = true
+                        commit(music.copy(playing = !music.playing, position = currentPosition, updatedAt = System.currentTimeMillis()))
+                    },
+                    enabled = !saving,
+                    modifier = Modifier.weight(2f).height(40.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Crimson),
+                    shape = RoundedCornerShape(2.dp),
+                ) { Text(if (music.playing) "PAUSAR PARA TODOS" else "TOCAR PARA TODOS", fontSize = 9.sp) }
+                SessionControl("+10s", Modifier.weight(1f)) { commit(music.copy(position = currentPosition + 10, updatedAt = System.currentTimeMillis())) }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("VOLUME DE TODOS", color = MutedRose, fontSize = 9.sp, modifier = Modifier.weight(1f))
+                SessionControl("−", Modifier.width(44.dp)) { commit(music.copy(volume = (music.volume - 5).coerceAtLeast(0), position = currentPosition, updatedAt = System.currentTimeMillis())) }
+                Text("${music.volume}%", color = Parchment, fontWeight = FontWeight.Bold)
+                SessionControl("+", Modifier.width(44.dp)) { commit(music.copy(volume = (music.volume + 5).coerceAtMost(100), position = currentPosition, updatedAt = System.currentTimeMillis())) }
+            }
+        } else {
+            Button(
+                onClick = { enabled = !enabled },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Crimson),
+                shape = RoundedCornerShape(2.dp),
+            ) { Text(if (enabled) "DESATIVAR MÚSICA" else "ATIVAR MÚSICA", fontSize = 10.sp) }
+        }
+    }
+}
+
+@Composable
+private fun MusicPlayback(music: SessionMusicState, enabled: Boolean) {
+    if (music.provider == "youtube") {
+        val videoId = youtubeVideoId(music.url) ?: return
+        val startPosition = remember(music.url, music.playing, music.position, music.updatedAt) {
+            music.syncedPosition().toInt()
+        }
+        if (enabled) Box(Modifier.fillMaxWidth().height(1.dp)) {
+            SessionWebView(
+                url = "https://www.youtube.com/embed/${Uri.encode(videoId)}?autoplay=${if (music.playing) 1 else 0}&start=$startPosition&controls=0&disablekb=1&playsinline=1&rel=0&enablejsapi=1",
+                publisher = false,
+                modifier = Modifier.requiredSize(220.dp, 124.dp).offset(x = (-300).dp).alpha(0.01f),
+                requestHeaders = mapOf("Referer" to "https://nexuscarmesin.app/"),
+                onLoaded = { view ->
+                    val command = if (music.playing) "playVideo" else "pauseVideo"
+                    view.evaluateJavascript(
+                        "window.postMessage(JSON.stringify({event:'command',func:'setVolume',args:[${music.volume}]}),'*');" +
+                            "window.postMessage(JSON.stringify({event:'command',func:'$command',args:[]}),'*');",
+                        null,
+                    )
+                },
+            )
+        }
+    } else {
+        var prepared by remember(music.url) { mutableStateOf(false) }
+        val player = remember(music.url) {
+            MediaPlayer().apply {
+                setDataSource(music.url)
+                setOnPreparedListener { prepared = true }
+                setOnErrorListener { _, _, _ -> prepared = false; true }
+                prepareAsync()
+            }
+        }
+        DisposableEffect(player) { onDispose { runCatching { player.stop() }; player.release() } }
+        LaunchedEffect(prepared, enabled, music.playing, music.position, music.updatedAt, music.volume) {
+            if (!prepared) return@LaunchedEffect
+            val volume = music.volume.coerceIn(0, 100) / 100f
+            player.setVolume(volume, volume)
+            val target = (music.syncedPosition() * 1_000).toLong().coerceAtLeast(0L)
+            if (kotlin.math.abs(player.currentPosition - target) > 1_250) player.seekTo(target, MediaPlayer.SEEK_CLOSEST)
+            if (enabled && music.playing) runCatching { player.start() } else if (player.isPlaying) player.pause()
+        }
+    }
+}
+
+@Composable
 private fun SessionWebView(
     url: String,
     publisher: Boolean,
+    modifier: Modifier = Modifier.fillMaxWidth().height(300.dp).background(Color.Black).border(1.dp, Wine),
+    requestHeaders: Map<String, String> = emptyMap(),
     onCreated: (WebView) -> Unit = {},
     onLoaded: (WebView) -> Unit = {},
 ) {
     var webView by remember(url) { mutableStateOf<WebView?>(null) }
+    var loadError by remember(url) { mutableStateOf<String?>(null) }
     DisposableEffect(url) {
         onDispose {
             webView?.stopLoading()
@@ -766,19 +1461,35 @@ private fun SessionWebView(
             webView = null
         }
     }
-    AndroidView(
-        modifier = Modifier.fillMaxWidth().height(300.dp).background(Color.Black).border(1.dp, Wine),
-        factory = { context ->
-            WebView(context).apply {
+    Box(modifier) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { context ->
+                WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 webViewClient = object : WebViewClient() {
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) loadError = error.description?.toString() ?: "Falha ao carregar transmissão."
+                    }
+
                     override fun onPageFinished(view: WebView, url: String?) {
+                        loadError = null
+                        if (!publisher) view.evaluateJavascript(
+                            "document.documentElement.style.background='transparent';document.body.style.background='transparent';",
+                            null,
+                        )
                         onLoaded(view)
                     }
                 }
                 webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                        Log.d("NexusVdoConsole", "${consoleMessage.messageLevel()}: ${consoleMessage.message()}")
+                        return true
+                    }
+
                     override fun onPermissionRequest(request: PermissionRequest) {
                         if (!publisher) return request.deny()
                         val allowed = request.resources.filter {
@@ -787,18 +1498,80 @@ private fun SessionWebView(
                         if (allowed.isEmpty()) request.deny() else request.grant(allowed)
                     }
                 }
-                loadUrl(url)
+                loadUrl(url, requestHeaders)
                 webView = this
                 onCreated(this)
             }
-        },
-        update = { if (it.url != url) it.loadUrl(url) },
+            },
+            update = { if (it.url != url) it.loadUrl(url, requestHeaders) },
+        )
+        if (loadError != null) {
+            Text(
+                loadError!!,
+                color = Parchment,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxSize().background(Color(0xDD080101)).padding(18.dp),
+            )
+        }
+    }
+}
+
+private fun cameraPublisherUrl(streamId: String) = "https://vdo.ninja/?push=${Uri.encode(streamId)}&webcam&facing=front&mobile&autostart&showpreview&fullscreen&cleanoutput&hidemenu&nocontrols&nofileshare&nohangupbutton&autohide&darkmode"
+
+private fun viewerUrl(streamId: String) = "https://vdo.ninja/?view=${Uri.encode(streamId)}&cleanviewer&nocontrols&autoplay&transparent"
+
+private fun tabletopViewerUrl(streamId: String) = "${viewerUrl(streamId)}&sharperscreen&screensharebitrate=6000"
+
+private fun kotlinx.serialization.json.JsonObject.musicState(): SessionMusicState? {
+    val music = this["music"] as? kotlinx.serialization.json.JsonObject ?: return null
+    val provider = music["provider"]?.jsonPrimitive?.contentOrNull ?: return null
+    val url = music["url"]?.jsonPrimitive?.contentOrNull ?: return null
+    return SessionMusicState(
+        provider = provider,
+        url = url,
+        playing = music["playing"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+        position = music["position"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0,
+        updatedAt = music["updated_at"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
+        volume = music["volume"]?.jsonPrimitive?.intOrNull ?: 70,
     )
 }
 
-private fun cameraPublisherUrl(streamId: String) = "https://vdo.ninja/?push=${Uri.encode(streamId)}&webcam&autostart&cleanoutput&hidemenu&nocontrols&nofileshare&nohangupbutton&autohide&darkmode"
+private fun kotlinx.serialization.json.JsonObject.withMusic(music: SessionMusicState?): kotlinx.serialization.json.JsonObject = buildJsonObject {
+    this@withMusic.forEach { (key, value) -> if (key != "music") put(key, value) }
+    if (music != null) put("music", buildJsonObject {
+        put("provider", music.provider)
+        put("url", music.url)
+        put("playing", music.playing)
+        put("position", music.position)
+        put("updated_at", music.updatedAt)
+        put("volume", music.volume)
+    })
+}
 
-private fun viewerUrl(streamId: String) = "https://vdo.ninja/?view=${Uri.encode(streamId)}&cleanviewer&nocontrols&autoplay&transparent"
+private fun SessionMusicState.syncedPosition(): Double = (position + if (playing) (System.currentTimeMillis() - updatedAt).coerceAtLeast(0L) / 1_000.0 else 0.0).coerceAtLeast(0.0)
+
+private fun formatMusicTime(seconds: Double): String {
+    val safe = seconds.toInt().coerceAtLeast(0)
+    return "${safe / 60}:${(safe % 60).toString().padStart(2, '0')}"
+}
+
+private fun youtubeVideoId(value: String): String? {
+    val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    if (host == "youtu.be") return uri.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() }
+    if (host.endsWith("youtube.com")) {
+        if (uri.path == "/watch") return uri.getQueryParameter("v")
+        val parts = uri.pathSegments
+        if (parts.size >= 2 && parts[0] in listOf("embed", "shorts", "live")) return parts[1]
+    }
+    return null
+}
+
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private fun stagePresence(
     character: CharacterRow,
@@ -823,6 +1596,31 @@ private fun stagePresence(
     put("joined_at", joinedAt)
     put("camera_hidden", cameraHidden)
     put("microphone_muted", microphoneMuted)
+}
+
+private fun CharacterRow.toSessionSheet(): SessionCharacterSheetRow {
+    val sessionStats = atributos["_session"] as? kotlinx.serialization.json.JsonObject
+    val vidaAtual = sessionStats?.get("vida_atual")?.jsonPrimitive?.intOrNull ?: 10
+    val vidaBase = sessionStats?.get("vida_base")?.jsonPrimitive?.intOrNull ?: vidaAtual.coerceAtLeast(1)
+    val sanidadeAtual = sessionStats?.get("sanidade_atual")?.jsonPrimitive?.intOrNull ?: 10
+    val sanidadeBase = sessionStats?.get("sanidade_base")?.jsonPrimitive?.intOrNull ?: sanidadeAtual.coerceAtLeast(1)
+    return SessionCharacterSheetRow(
+        id = id,
+        userId = GameRepository.currentUserId(),
+        nome = nome,
+        classe = classe,
+        raca = raca,
+        nivel = nivel,
+        descricao = descricao,
+        avatar = avatar,
+        sistema = sistema,
+        atributos = atributos,
+        fotoUrl = fotoUrl,
+        vidaAtual = vidaAtual.coerceIn(0, vidaBase),
+        vidaBase = vidaBase,
+        sanidadeAtual = sanidadeAtual.coerceIn(0, sanidadeBase),
+        sanidadeBase = sanidadeBase,
+    )
 }
 
 @Composable

@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.NexusCarmesin" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.NexusCarmesin" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nexus_night</item>
+        <item name="android:statusBarColor">@color/nexus_night</item>
+        <item name="android:navigationBarColor">@color/nexus_night</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/nexus_night</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/nexus_night</item>
+    </style>
 </resources>

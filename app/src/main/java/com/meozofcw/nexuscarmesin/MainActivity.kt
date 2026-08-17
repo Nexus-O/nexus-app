@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -102,7 +108,7 @@ private fun AppBackground(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize().background(
             Brush.radialGradient(listOf(Color(0xFF3A0808), Night), radius = 1200f)
-        ).padding(24.dp)
+        ).systemBarsPadding().padding(24.dp)
     ) { content() }
 }
 
@@ -198,9 +204,14 @@ private fun HomeScreen(onNavigate: (Screen) -> Unit) {
     AppBackground {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).border(1.dp, Crimson, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) { Text("N", color = Crimson, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, fontSize = 24.sp) }
+                Image(
+                    painter = painterResource(R.drawable.logo),
+                    contentDescription = "Logo Nexus Carmesin",
+                    modifier = Modifier.size(56.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop,
+                )
                 Spacer(Modifier.width(12.dp))
-                Column { Text("NEXUS CARMESIN", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Text("CONVERGÊNCIA", color = Crimson, fontSize = 10.sp, letterSpacing = 3.sp) }
+                Column { Text("N E X U S", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, letterSpacing = 2.sp); Text("C A R M E S I N", color = Crimson, fontSize = 10.sp, letterSpacing = 2.sp) }
             }
             Spacer(Modifier.height(52.dp))
             Eyebrow("PAINEL DO AVENTUREIRO")
@@ -259,9 +270,16 @@ private fun ActionCard(symbol: String, title: String, subtitle: String, accent: 
 
 @Composable
 private fun BrandMark() {
-    Text("N", color = Crimson, fontFamily = FontFamily.Serif, fontSize = 58.sp, fontWeight = FontWeight.Black, modifier = Modifier.border(1.dp, Crimson, RoundedCornerShape(2.dp)).padding(horizontal = 19.dp, vertical = 4.dp))
-    Spacer(Modifier.height(14.dp))
-    Text("NEXUS CARMESIN", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, letterSpacing = 4.sp, fontSize = 18.sp)
+    Image(
+        painter = painterResource(R.drawable.logo),
+        contentDescription = "Logo Nexus Carmesin",
+        modifier = Modifier.size(118.dp).clip(CircleShape),
+        contentScale = ContentScale.Crop,
+    )
+    Spacer(Modifier.height(10.dp))
+    Text("N E X U S", color = Parchment, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Black, letterSpacing = 6.sp, fontSize = 21.sp)
+    Text("C A R M E S I N", color = Parchment.copy(alpha = .88f), fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, letterSpacing = 4.sp, fontSize = 12.sp)
+    Spacer(Modifier.height(5.dp))
     Text("CONVERGÊNCIA", color = Crimson, letterSpacing = 5.sp, fontSize = 10.sp)
 }
 
